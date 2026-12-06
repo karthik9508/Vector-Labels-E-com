@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import GoogleSignInButton from "@/components/GoogleSignInButton";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -14,6 +15,12 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const supabase = createClient();
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("error") === "google_oauth_failed") {
+      setError("Google sign-in could not be completed. Please try again.");
+    }
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -84,6 +91,14 @@ export default function LoginPage() {
               {loading ? "Signing in..." : "Sign In →"}
             </button>
           </form>
+
+          <div className="flex items-center gap-4 text-[10px] uppercase tracking-widest text-gray-400">
+            <span className="h-px flex-1 bg-luxury-border" />
+            Or
+            <span className="h-px flex-1 bg-luxury-border" />
+          </div>
+
+          <GoogleSignInButton />
 
           <div className="text-center pt-4 border-t border-luxury-border text-xs text-gray-500">
             Don&#8217;t have an account?{" "}

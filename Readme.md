@@ -50,6 +50,17 @@ Without Supabase the marketing pages, calculator and studio still work; checkout
 reports that online payment is unavailable and offers WhatsApp instead. Nothing
 fakes a successful order.
 
+## Google sign-in setup
+
+Google sign-in uses Supabase Auth; Google client credentials belong in the Supabase dashboard, not the app's `.env` file.
+
+1. In Google Cloud Console, configure the OAuth consent screen and create a **Web application** OAuth client.
+2. Add the callback URL shown in Supabase **Authentication → Providers → Google** as an authorized redirect URI. It follows this format: `https://<project-ref>.supabase.co/auth/v1/callback`.
+3. Enable Google in Supabase **Authentication → Providers → Google**, then enter the OAuth client ID and client secret from Google Cloud.
+4. In Supabase **Authentication → URL Configuration**, add `http://localhost:3000/auth/callback` and `https://<your-domain>/auth/callback` to the Redirect URLs list.
+
+The app exchanges the OAuth authorization code at `/auth/callback` and redirects signed-in customers to `/dashboard`.
+
 ---
 
 ## Pricing lives in one place

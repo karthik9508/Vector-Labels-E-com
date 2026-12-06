@@ -102,7 +102,7 @@ export default function RazorpayCheckout({
           })),
           customer,
         }),
-      );
+      });
 
       const data = (await response.json()) as {
         success?: boolean;

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import GoogleSignInButton from "@/components/GoogleSignInButton";
 
 export default function SignupPage() {
   const [email, setEmail] = useState("");
@@ -115,6 +116,14 @@ export default function SignupPage() {
               {loading ? "Creating account..." : "Register Account →"}
             </button>
           </form>
+
+          <div className="flex items-center gap-4 text-[10px] uppercase tracking-widest text-gray-400">
+            <span className="h-px flex-1 bg-luxury-border" />
+            Or
+            <span className="h-px flex-1 bg-luxury-border" />
+          </div>
+
+          <GoogleSignInButton />
 
           <div className="text-center pt-4 border-t border-luxury-border text-xs text-gray-500">
             Already have an account?{" "}
