@@ -4,12 +4,15 @@ import { createClient } from "@/lib/supabase/server";
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code");
   const next = request.nextUrl.searchParams.get("next");
+  const appOrigin = new URL(
+    process.env.NEXT_PUBLIC_APP_URL || request.url
+  ).origin;
   const requestedDestination = next?.startsWith("/") && !next.startsWith("//")
-    ? new URL(next, request.url)
-    : new URL("/dashboard", request.url);
-  const destination = requestedDestination.origin === request.nextUrl.origin
+    ? new URL(next, appOrigin)
+    : new URL("/ai-studio", appOrigin);
+  const destination = requestedDestination.origin === appOrigin
     ? requestedDestination
-    : new URL("/dashboard", request.url);
+    : new URL("/ai-studio", appOrigin);
 
   if (code) {
     const supabase = await createClient();
@@ -20,7 +23,7 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const loginUrl = new URL("/auth/login", request.url);
+  const loginUrl = new URL("/auth/login", appOrigin);
   loginUrl.searchParams.set("error", "google_oauth_failed");
   return NextResponse.redirect(loginUrl);
 }

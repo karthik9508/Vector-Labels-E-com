@@ -15,7 +15,7 @@ export default function GoogleSignInButton() {
       const { error: authError } = await createClient().auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+          redirectTo: `${window.location.origin}/auth/callback?next=/ai-studio`,
         },
       });
 
