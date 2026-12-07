@@ -54,6 +54,7 @@ const SMALL_LABEL = "block text-[10px] font-bold uppercase tracking-widest text-
 /** Normalised shape of a `/api/ai/generate` response. */
 interface ConceptResult {
   imageUrl: string;
+  flatArtworkUrl: string;
   generated: boolean;
   /** How the image was produced: from text prompt, or neither. */
   source: "generations" | "fallback";
@@ -307,6 +308,7 @@ export default function DesignStudioPage() {
         apiError?: string;
         limitReached?: boolean;
         imageUrl?: string;
+        flatArtworkUrl?: string;
         generated?: boolean;
         source?: ConceptResult["source"];
         conceptId?: string;
@@ -323,13 +325,14 @@ export default function DesignStudioPage() {
         return;
       }
 
-      if (!response.ok || !data.success || !data.imageUrl) {
+      if (!response.ok || !data.success || !data.imageUrl || !data.flatArtworkUrl) {
         setRequestError(data.error ?? data.apiError ?? "The concept could not be generated. Please try again.");
         return;
       }
 
       setResult({
         imageUrl: data.imageUrl,
+        flatArtworkUrl: data.flatArtworkUrl,
         generated: Boolean(data.generated),
         source: data.source ?? "fallback",
         conceptId: data.conceptId ?? "generated",
@@ -1062,16 +1065,38 @@ export default function DesignStudioPage() {
               </div>
 
               {previewTab === "ai" && result ? (
-                <div className="min-h-[15rem] bg-[#e0dcd3] rounded shadow-inner flex items-center justify-center p-4 overflow-hidden">
-                  <div className="relative w-full max-h-60 flex items-center justify-center">
-                    <Image
-                      src={result.imageUrl}
-                      alt="AI generated label concept"
-                      width={480}
-                      height={300}
-                      unoptimized
-                      className="max-h-56 w-auto object-contain rounded shadow-lg"
-                    />
+                <div className="min-h-[15rem] bg-[#e0dcd3] rounded shadow-inner p-4">
+                  <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2">
+                    <figure className="min-w-0 rounded bg-white/70 p-3">
+                      <figcaption className="mb-2 text-[10px] font-bold uppercase tracking-widest text-gray-500">
+                        A · Product preview
+                      </figcaption>
+                      <div className="flex h-56 items-center justify-center">
+                        <Image
+                          src={result.imageUrl}
+                          alt="AI generated product preview"
+                          width={480}
+                          height={300}
+                          unoptimized
+                          className="max-h-52 w-full rounded object-contain shadow-lg"
+                        />
+                      </div>
+                    </figure>
+                    <figure className="min-w-0 rounded bg-white/70 p-3">
+                      <figcaption className="mb-2 text-[10px] font-bold uppercase tracking-widest text-gray-500">
+                        B · Flat artwork
+                      </figcaption>
+                      <div className="flex h-56 items-center justify-center">
+                        <Image
+                          src={result.flatArtworkUrl}
+                          alt="AI generated flat label artwork"
+                          width={480}
+                          height={300}
+                          unoptimized
+                          className="max-h-52 w-full rounded object-contain shadow-lg"
+                        />
+                      </div>
+                    </figure>
                   </div>
                 </div>
               ) : (

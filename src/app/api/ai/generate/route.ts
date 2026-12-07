@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { PRODUCTS, getProduct } from "@/data/products";
 import { createClient } from "@/lib/supabase/server";
 
@@ -158,9 +160,8 @@ export async function POST(request: Request) {
       ? "The customer's uploaded logo/artwork is referenced in the design — incorporate its general style and shapes into the label concept."
       : "";
 
-    const finalPrompt = `${enhancedPrompt} ${logoDescription}`.trim();
-
     let conceptImageUrl = conceptFallbackImage(productSlug);
+    let flatArtworkUrl: string | null = null;
     let generated = false;
     let source: "generations" | "fallback" = "fallback";
     let apiError: string | null = null;
@@ -172,39 +173,57 @@ export async function POST(request: Request) {
       const imageModel = process.env.AI_MODEL?.trim() || "gpt-image-2";
 
       try {
-        const aiResponse = await fetch(openaiUrl, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify({
-            model: imageModel,
-            prompt: finalPrompt,
-            n: 1,
-            size: "1024x1024",
-          }),
-        });
+        const systemPrompt = (
+          await readFile(join(process.cwd(), "systemprompt.md"), "utf8")
+        ).trim();
+        if (!systemPrompt) {
+          throw new Error("The image-generation system prompt is empty.");
+        }
 
-        if (aiResponse.ok) {
-          const aiData = (await aiResponse.json()) as {
-            data?: { url?: string; b64_json?: string }[];
-          };
-          const first = aiData.data?.[0];
-          if (first?.url) {
-            conceptImageUrl = first.url;
-            generated = true;
-            source = "generations";
-          } else if (first?.b64_json) {
-            conceptImageUrl = `data:image/png;base64,${first.b64_json}`;
-            generated = true;
-            source = "generations";
-          } else {
-            apiError = "The AI returned an empty result.";
-          }
-        } else {
-          const errText = await aiResponse.text().catch(() => "");
-          const status = aiResponse.status;
+        const productContext = [
+          `Product: ${product.title}`,
+          designBrief ? `Design configuration: ${designBrief}` : null,
+          `Material: ${product.specs.material}`,
+          `Dimensions: ${width}mm x ${height}mm`,
+          `Colour layers: ${colorLayers}`,
+          logoInfo,
+        ]
+          .filter(Boolean)
+          .join("\n");
+        const sharedPrompt = [
+          `SYSTEM INSTRUCTIONS:\n${systemPrompt}`,
+          `CUSTOMER PROMPT:\n${prompt}`,
+          `PRODUCT DETAILS:\n${productContext}`,
+          logoDescription,
+        ]
+          .filter(Boolean)
+          .join("\n\n");
+        const outputPrompts = [
+          `${sharedPrompt}\n\nOUTPUT A — PRODUCT PREVIEW ONLY. Create a realistic finished-product mockup with the selected material's appearance. Do not include a flat-artwork panel in this image.`,
+          `${sharedPrompt}\n\nOUTPUT B — FLAT ARTWORK ONLY. Create the same design front-facing and flat, with no shadows, texture, folds, perspective, or product mockup background. Do not include the product-preview mockup in this image.`,
+        ];
+        const imageResponses = await Promise.all(
+          outputPrompts.map((imagePrompt) =>
+            fetch(openaiUrl, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${apiKey}`,
+              },
+              body: JSON.stringify({
+                model: imageModel,
+                prompt: imagePrompt,
+                n: 1,
+                size: "1024x1024",
+              }),
+            })
+          )
+        );
+
+        const failedResponse = imageResponses.find((response) => !response.ok);
+        if (failedResponse) {
+          const errText = await failedResponse.text().catch(() => "");
+          const status = failedResponse.status;
           if (status === 401) {
             apiError = "Invalid OpenAI API key. Please check your configuration.";
           } else if (status === 429) {
@@ -217,6 +236,28 @@ export async function POST(request: Request) {
             apiError = `OpenAI error (${imageModel}, status ${status}): ${errText.slice(0, 150)}`;
           }
           console.warn(`OpenAI error (${imageModel}):`, status, errText.slice(0, 300));
+        } else {
+          const imageUrls = await Promise.all(
+            imageResponses.map(async (response) => {
+              const imageData = (await response.json()) as {
+                data?: { url?: string; b64_json?: string }[];
+              };
+              const first = imageData.data?.[0];
+              if (first?.b64_json) {
+                return `data:image/png;base64,${first.b64_json}`;
+              }
+              return first?.url ?? null;
+            })
+          );
+
+          if (imageUrls[0] && imageUrls[1]) {
+            conceptImageUrl = imageUrls[0];
+            flatArtworkUrl = imageUrls[1];
+            generated = true;
+            source = "generations";
+          } else {
+            apiError = "The AI did not return both required images.";
+          }
         }
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
@@ -267,6 +308,7 @@ export async function POST(request: Request) {
         success: generated,
         conceptId: storedId,
         imageUrl: conceptImageUrl,
+        flatArtworkUrl,
         generated,
         source,
         shareableUrl: `/ai-studio?concept=${storedId}`,
