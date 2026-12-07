@@ -153,8 +153,7 @@ export async function POST(request: Request) {
 
     const enhancedPrompt = `Professional product photography of a custom high-end ${product.title} for a luxury brand. ${prompt}. ${designBrief ? `${designBrief}. ` : ""}${logoInfo}. Dimensions: ${width}mm x ${height}mm, ${colorLayers} colour layers. Premium threads, detailed ${product.specs.material}, ultra-realistic macro shot, studio lighting, 4k.`;
 
-    // The current OpenAI image API is text-to-image only (gpt-image-1).
-    // When a logo is uploaded we describe it in the prompt.
+    // Uploaded logos are described in the prompt for this generation flow.
     const logoDescription = logoBlob
       ? "The customer's uploaded logo/artwork is referenced in the design — incorporate its general style and shapes into the label concept."
       : "";
@@ -170,48 +169,7 @@ export async function POST(request: Request) {
     const apiKey = process.env.AI_API_KEY;
     if (apiKey && apiKey.length > 10) {
       const openaiUrl = "https://api.openai.com/v1/images/generations";
-
-      // Probe the OpenAI models endpoint to discover which image generation
-      // models this account can actually use, then call the best one available.
-      let usableModel: string | null = null;
-      let usableSize: string = "1024x1024";
-
-      try {
-        const modelsResponse = await fetch("https://api.openai.com/v1/models", {
-          headers: { Authorization: `Bearer ${apiKey}` },
-        });
-        if (modelsResponse.ok) {
-          const modelsData = (await modelsResponse.json()) as {
-            data?: { id: string }[];
-          };
-          const availableIds = new Set(
-            (modelsData.data ?? []).map((m) => m.id.toLowerCase())
-          );
-
-          // Check models in preference order.
-          const candidates = [
-            { model: "gpt-image-1", size: "1024x1024" },
-            { model: "gpt-image-1-mini", size: "1024x1024" },
-            { model: "dall-e-3", size: "1024x1024" },
-            { model: "dall-e-2", size: "1024x1024" },
-          ];
-
-          for (const c of candidates) {
-            if (availableIds.has(c.model.toLowerCase())) {
-              usableModel = c.model;
-              usableSize = c.size;
-              break;
-            }
-          }
-        }
-      } catch {
-        // If the probe fails, we'll try gpt-image-1 anyway below and surface
-        // the error to the user.
-      }
-
-      if (!usableModel) {
-        usableModel = "gpt-image-1";
-      }
+      const imageModel = process.env.AI_MODEL?.trim() || "gpt-image-2";
 
       try {
         const aiResponse = await fetch(openaiUrl, {
@@ -221,10 +179,10 @@ export async function POST(request: Request) {
             Authorization: `Bearer ${apiKey}`,
           },
           body: JSON.stringify({
-            model: usableModel,
+            model: imageModel,
             prompt: finalPrompt,
             n: 1,
-            size: usableSize,
+            size: "1024x1024",
           }),
         });
 
@@ -256,14 +214,14 @@ export async function POST(request: Request) {
           } else if (status === 400 && /billing|quota|insufficient/i.test(errText)) {
             apiError = "OpenAI billing issue — please check your account has available credits.";
           } else {
-            apiError = `OpenAI error (${usableModel}, status ${status}): ${errText.slice(0, 150)}`;
+            apiError = `OpenAI error (${imageModel}, status ${status}): ${errText.slice(0, 150)}`;
           }
-          console.warn(`OpenAI error (${usableModel}):`, status, errText.slice(0, 300));
+          console.warn(`OpenAI error (${imageModel}):`, status, errText.slice(0, 300));
         }
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
         apiError = `Network error: ${msg}`;
-        console.warn(`OpenAI request failed (${usableModel}):`, msg);
+        console.warn(`OpenAI request failed (${imageModel}):`, msg);
       }
     } else {
       apiError = "OpenAI API key not configured.";
